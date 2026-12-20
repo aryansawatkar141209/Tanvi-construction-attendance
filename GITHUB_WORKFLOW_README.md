@@ -1,81 +1,43 @@
-# GitHub Actions Workflow Setup (Tanvi Construction)
+# GitHub Actions Workflow (Tanvi Construction)
 
-If AI Studio's GitHub push fails due to GitHub `workflow` permission limits, `.github/workflows/android-build.yml` has been temporarily removed so you can push cleanly first.
+The workflow file is ready at `.github/workflows/android-build.yml`.
 
-After your code is pushed to GitHub:
-1. Open your repository on GitHub and click the **Actions** tab.
-2. Click **set up a workflow yourself**.
-3. Name the file `.github/workflows/android-build.yml` and paste the YAML below.
-4. Click **Commit changes** — GitHub will automatically build `tanvi-construction-debug-apk` on every push or manual run.
+To run it on GitHub:
+1. Push/sync this project from AI Studio to your GitHub repo (`aryansawatkar141209/Tanvi-construction-attendance`).
+2. If AI Studio rejects pushing `.github/workflows/android-build.yml` due to missing `workflow` permission, open `.github/workflows/android-build.yml` directly on GitHub, tap **Edit**, replace its contents with the YAML below, and tap **Commit changes**.
+3. Open the **Actions** tab on GitHub, wait for the green checkmark, and download **`tanvi-construction-debug-apk`** from **Artifacts**.
 
 ```yaml
 name: Build Android APK
-
-on:
-  push:
-    branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch:
-
+on: { push: { branches: [main, master] }, workflow_dispatch: {} }
 permissions:
   contents: read
-
 jobs:
   build:
-    name: Build Tanvi Construction APK
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses || true
-
+      - name: Accept SDK licenses
+        run: |
+          SDKMGR="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          if [ -x "$SDKMGR" ]; then yes | "$SDKMGR" --licenses || true; fi
       - name: Prepare debug keystore
         run: |
-          if [ -f debug.keystore ]; then
-            echo "Using existing debug.keystore"
-          elif [ -f debug.keystore.base64 ]; then
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
-            echo "Decoded debug.keystore from debug.keystore.base64"
-          else
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-            echo "WARNING: Generated fallback debug.keystore; Google Sign-In requires the registered SHA-1 certificate."
           fi
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@v4
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
         with:
           name: tanvi-construction-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 30
 ```
