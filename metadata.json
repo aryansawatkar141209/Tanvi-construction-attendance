@@ -1,0 +1,6 @@
+{
+  "name": "TANVI CONSTRUCTION",
+  "description": "Tanvi Construction Staff Attendance & Workforce Management. Cloud-synced attendance tracking across multiple devices for managers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

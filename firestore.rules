@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStaff(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.role is string && data.role.size() > 0 && data.role.size() <= 50 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+             (!('department' in data) || (data.department is string && data.department.size() <= 50)) &&
+             (!('hourlyRate' in data) || (data.hourlyRate is number && data.hourlyRate >= 0)) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    function isValidAttendance(data) {
+      return data.staffId is string && data.staffId.size() > 0 && data.staffId.size() <= 128 && data.staffId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.staffName is string && data.staffName.size() > 0 && data.staffName.size() <= 100 &&
+             data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+             data.status is string && data.status in ['Present', 'Absent', 'Late', 'Half-Day'] &&
+             (!('checkInTime' in data) || (data.checkInTime is string && data.checkInTime.size() <= 20)) &&
+             (!('checkOutTime' in data) || (data.checkOutTime is string && data.checkOutTime.size() <= 20)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.timestamp is timestamp && data.timestamp <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /staff/{staffId} {
+      allow get, list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(staffId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'role', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'role', 'phone', 'email', 'department', 'hourlyRate', 'createdAt', 'updatedAt']) &&
+                       isValidStaff(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(staffId) &&
+                       isValidStaff(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'phone', 'email', 'department', 'hourlyRate', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(staffId) &&
+                       existing().userId == request.auth.uid;
+    }
+
+    match /attendance/{recordId} {
+      allow get, list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       incoming().keys().hasAll(['staffId', 'staffName', 'date', 'status', 'userId', 'timestamp']) &&
+                       incoming().keys().hasOnly(['staffId', 'staffName', 'date', 'status', 'checkInTime', 'checkOutTime', 'notes', 'userId', 'timestamp', 'updatedAt']) &&
+                       isValidAttendance(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       isValidAttendance(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().staffId == existing().staffId &&
+                       incoming().date == existing().date &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['staffName', 'status', 'checkInTime', 'checkOutTime', 'notes', 'timestamp', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(recordId) &&
+                       existing().userId == request.auth.uid;
+    }
+  }
+}
