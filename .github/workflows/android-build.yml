@@ -12,12 +12,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Check project files
+      - name: Restore google-services.json from secret if needed
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          echo "=== Key files ==="
-          ls -la gradlew gradle/wrapper/gradle-wrapper.jar app/google-services.json debug.keystore.base64 2>&1 || true
-          echo "=== ANDROID_HOME ==="
-          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json! Add it to your GitHub repo at app/google-services.json or add a repository secret named GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
       - name: Install Android SDK 37 & licenses
         run: |
           SDKMGR="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
@@ -26,7 +32,6 @@ jobs:
             "$SDKMGR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
             "$SDKMGR" "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
           fi
-          ls -la "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
       - name: Prepare debug keystore
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
@@ -49,7 +54,6 @@ jobs:
             GRADLE_CMD="./gradlew"
           fi
           "$GRADLE_CMD" :app:assembleDebug --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle-build.log
-        continue-on-error: false
       - name: Show build failure summary
         if: failure()
         run: |
