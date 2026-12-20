@@ -11,22 +11,40 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Accept SDK licenses
+      - name: Install Android SDK 37 & licenses
         run: |
           SDKMGR="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
-          if [ -x "$SDKMGR" ]; then yes | "$SDKMGR" --licenses || true; fi
+          if [ -x "$SDKMGR" ]; then
+            yes | "$SDKMGR" --licenses >/dev/null || true
+            "$SDKMGR" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
+            "$SDKMGR" "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+          fi
+          ls -la "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" || true
       - name: Prepare debug keystore
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
+            echo "Decoded debug.keystore from debug.keystore.base64"
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "WARNING: Generated fallback debug.keystore"
           fi
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+          else
+            echo "gradle-wrapper.jar not found, building with Gradle 9.3.1"
+            gradle :app:assembleDebug --no-daemon --stacktrace
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: tanvi-construction-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
