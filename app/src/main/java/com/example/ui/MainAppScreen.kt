@@ -90,7 +90,7 @@ fun MainFeatureScreen(currentUserId: String) {
                                 Text(
                                     "MANAGER",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -118,7 +118,7 @@ fun MainFeatureScreen(currentUserId: String) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign Out")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
         bottomBar = {
@@ -156,7 +156,7 @@ fun MainFeatureScreen(currentUserId: String) {
                 when (selectedTab) {
                     0 -> AttendanceTab(staffList, attendanceList, selectedDate, viewModel)
                     1 -> StaffDirectoryTab(staffList, viewModel)
-                    2 -> ReportsTab(staffList, attendanceList, syncStatus, onRetry = { viewModel.retrySync() })
+                    2 -> ReportsTab(staffList, attendanceList, selectedDate, syncStatus, onRetry = { viewModel.retrySync() })
                     3 -> ManagerProfileTab(currentUserId, userEmail)
                 }
             }
@@ -283,7 +283,7 @@ fun AttendanceTab(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -377,6 +377,7 @@ fun StatBadge(label: String, value: String, color: Color) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StaffAttendanceCard(
     staff: StaffMember,
@@ -388,7 +389,8 @@ fun StaffAttendanceCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -421,21 +423,22 @@ fun StaffAttendanceCard(
                     Icon(Icons.Default.Edit, contentDescription = "Edit Attendance", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf("Present", "Late", "Half-Day", "Absent").forEach { s ->
                     FilterChip(
                         selected = status == s,
                         onClick = { onStatusChanged(s) },
-                        label = { Text(s, fontSize = 11.sp, maxLines = 1) }
+                        label = { Text(s, fontSize = 12.sp, maxLines = 1) }
                     )
                 }
             }
             if (status != null) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -452,6 +455,7 @@ fun StaffAttendanceCard(
 fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editingStaff by remember { mutableStateOf<StaffMember?>(null) }
+    var deletingStaff by remember { mutableStateOf<StaffMember?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -489,7 +493,7 @@ fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
                         StaffMemberCard(
                             staff = staff,
                             onEdit = { editingStaff = staff },
-                            onDelete = { viewModel.deleteStaff(staff.id) }
+                            onDelete = { deletingStaff = staff }
                         )
                     }
                 }
@@ -520,11 +524,38 @@ fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
             }
         )
     }
+
+    deletingStaff?.let { staff ->
+        AlertDialog(
+            onDismissRequest = { deletingStaff = null },
+            title = { Text("Remove Staff Member") },
+            text = { Text("Remove ${staff.name} from the staff directory?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteStaff(staff.id)
+                        deletingStaff = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingStaff = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,6 +590,7 @@ fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit
 fun ReportsTab(
     staffList: List<StaffMember>,
     attendanceList: List<AttendanceRecord>,
+    selectedDate: String,
     syncStatus: SyncStatusSummary,
     onRetry: () -> Unit
 ) {
@@ -570,20 +602,28 @@ fun ReportsTab(
         Text("Attendance Summary Reports", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Text("Overall Statistics", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Summary for $selectedDate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Total Registered Staff: ${staffList.size}")
-                Text("Recorded Entries Today: ${attendanceList.size}")
-                Text("Present: ${attendanceList.count { it.status == "Present" }}")
-                Text("Late: ${attendanceList.count { it.status == "Late" }}")
+                Text("Marked Entries: ${attendanceList.size}")
+                Text("Not Marked: ${(staffList.size - attendanceList.size).coerceAtLeast(0)}")
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("Present: ${attendanceList.count { it.status == "Present" }}", color = Color(0xFF2E7D32))
+                Text("Late: ${attendanceList.count { it.status == "Late" }}", color = Color(0xFFEF6C00))
                 Text("Half-Day: ${attendanceList.count { it.status == "Half-Day" }}")
-                Text("Absent: ${attendanceList.count { it.status == "Absent" }}")
+                Text("Absent: ${attendanceList.count { it.status == "Absent" }}", color = Color(0xFFC62828))
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Cloud Sync Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -642,12 +682,15 @@ fun ManagerProfileTab(currentUserId: String, userEmail: String) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text("Giving Access to Other Devices", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "To allow other managers or devices to access and manage this staff attendance data, simply install this app on their device and sign in using this same Google account credentials.",
+                    "To allow other managers or devices to access and manage this staff attendance data, install this app on their device and sign in using this same Google manager account.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -706,6 +749,7 @@ fun StaffFormDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditAttendanceDialog(
     staff: StaffMember,
@@ -724,12 +768,15 @@ fun EditAttendanceDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Status:", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     listOf("Present", "Late", "Half-Day", "Absent").forEach { s ->
                         FilterChip(
                             selected = status == s,
                             onClick = { status = s },
-                            label = { Text(s, fontSize = 11.sp, maxLines = 1) }
+                            label = { Text(s, fontSize = 12.sp, maxLines = 1) }
                         )
                     }
                 }

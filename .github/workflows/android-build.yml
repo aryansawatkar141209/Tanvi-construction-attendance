@@ -5,12 +5,19 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
+      - name: Check project files
+        run: |
+          echo "=== Key files ==="
+          ls -la gradlew gradle/wrapper/gradle-wrapper.jar app/google-services.json debug.keystore.base64 2>&1 || true
+          echo "=== ANDROID_HOME ==="
+          echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
       - name: Install Android SDK 37 & licenses
         run: |
           SDKMGR="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
@@ -24,7 +31,7 @@ jobs:
         run: |
           if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
-            echo "Decoded debug.keystore from debug.keystore.base64"
+            echo "Decoded debug.keystore"
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             echo "WARNING: Generated fallback debug.keystore"
@@ -35,16 +42,31 @@ jobs:
           gradle-version: "9.3.1"
       - name: Build Debug APK
         run: |
+          set -o pipefail
+          GRADLE_CMD="gradle"
           if [ -f gradle/wrapper/gradle-wrapper.jar ] && [ -f gradlew ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
-          else
-            echo "gradle-wrapper.jar not found, building with Gradle 9.3.1"
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            GRADLE_CMD="./gradlew"
           fi
-      - uses: actions/upload-artifact@v4
+          "$GRADLE_CMD" :app:assembleDebug --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" 2>&1 | tee /tmp/gradle-build.log
+        continue-on-error: false
+      - name: Show build failure summary
+        if: failure()
+        run: |
+          echo "=== FAILURE SUMMARY ==="
+          grep -n -C 5 -E "FAILURE:|What went wrong:|FAILED|^e: |Unresolved reference" /tmp/gradle-build.log | tail -n 80 || tail -n 60 /tmp/gradle-build.log
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
         with:
           name: tanvi-construction-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: /tmp/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 7
