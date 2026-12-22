@@ -213,3 +213,4 @@ test("Verified staff can READ ONLY their own profile and attendance (no writes, 
   await assertFails(otherMgrDb.collection("staff").doc("staff_amit").get());
   await assertFails(otherMgrDb.collection("attendance").doc("staff_amit_2026-12-22").get());
 });
+
