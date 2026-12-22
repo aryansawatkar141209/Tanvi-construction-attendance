@@ -306,6 +306,38 @@ class StaffRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    fun observeAllAttendance(): Flow<SyncedSnapshot<AttendanceRecord>> = flow {
+        val uid = requireUserId()
+        val path = "attendance"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("userId", uid)
+                .snapshots(MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    val items = snapshot.toObjects(
+                        AttendanceRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.date }
+                    SyncedSnapshot(
+                        items = items,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites()
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
     fun observeAttendanceForDate(date: String): Flow<SyncedSnapshot<AttendanceRecord>> = flow {
         val uid = requireUserId()
         val path = "attendance"

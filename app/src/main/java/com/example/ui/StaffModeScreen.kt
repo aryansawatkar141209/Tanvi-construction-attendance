@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonSearch
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -59,14 +63,16 @@ fun StaffModeScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     val scope = rememberCoroutineScope()
 
+    val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val profilesState by viewModel.myProfilesState.collectAsStateWithLifecycle()
     val attendanceState by viewModel.myAttendanceState.collectAsStateWithLifecycle()
     val profiles by viewModel.myProfiles.collectAsStateWithLifecycle()
-    val attendance by viewModel.myAttendance.collectAsStateWithLifecycle()
+    val monthAttendance by viewModel.monthAttendance.collectAsStateWithLifecycle()
     val stats by viewModel.stats.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
 
+    val monthDisplay = remember(selectedMonth) { StaffViewModel.formatMonthDisplay(selectedMonth) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiMessage) {
@@ -162,33 +168,13 @@ fun StaffModeScreen(
                     StaffSummaryHeaderCard(
                         profiles = profiles,
                         signedInEmail = signedInEmail,
-                        stats = stats
+                        selectedMonth = selectedMonth,
+                        monthDisplay = monthDisplay,
+                        stats = stats,
+                        onPrevMonth = { viewModel.shiftMonthBy(-1) },
+                        onNextMonth = { viewModel.shiftMonthBy(1) },
+                        onCurrentMonth = { viewModel.jumpToCurrentMonth() }
                     )
-                }
-
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "My Attendance History",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                "Read-only",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
                 }
 
                 if (isLoading) {
@@ -202,51 +188,80 @@ fun StaffModeScreen(
                             CircularProgressIndicator()
                         }
                     }
-                } else if (profiles.isEmpty() && attendance.isEmpty()) {
+                } else if (profiles.isEmpty() && monthAttendance.isEmpty()) {
                     item {
                         StaffUnlinkedEmptyCard(
                             signedInEmail = signedInEmail,
                             onSwitchToManagerMode = onSwitchToManagerMode
                         )
                     }
-                } else if (attendance.isEmpty()) {
+                } else {
                     item {
-                        Card(
+                        MonthlyCalendarGridCard(
+                            selectedMonth = selectedMonth,
+                            monthAttendance = monthAttendance,
+                            onDayClick = null
+                        )
+                    }
+
+                    item {
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Text(
+                                "$monthDisplay Entries",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(50)
                             ) {
-                                Icon(
-                                    Icons.Default.EventNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(40.dp),
-                                    tint = MaterialTheme.colorScheme.outline
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    "No attendance marked yet",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    "Your profile is linked. Once your manager marks your attendance, it will appear here automatically.",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    "Read-only",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
-                } else {
-                    items(attendance, key = { it.id }) { record ->
-                        StaffAttendanceHistoryCard(record = record)
+
+                    if (monthAttendance.isEmpty()) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Icon(
+                                        Icons.Default.EventNote,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(40.dp),
+                                        tint = MaterialTheme.colorScheme.outline
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        "No attendance marked in $monthDisplay",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(monthAttendance, key = { it.id }) { record ->
+                            StaffAttendanceHistoryCard(record = record)
+                        }
                     }
                 }
 
@@ -284,9 +299,16 @@ fun StaffModeScreen(
 private fun StaffSummaryHeaderCard(
     profiles: List<StaffMember>,
     signedInEmail: String,
-    stats: StaffAttendanceStats
+    selectedMonth: String,
+    monthDisplay: String,
+    stats: StaffAttendanceStats,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onCurrentMonth: () -> Unit
 ) {
     val primaryProfile = profiles.firstOrNull()
+    val isCurrentMonth = selectedMonth == StaffViewModel.getCurrentMonthString()
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -296,7 +318,7 @@ private fun StaffSummaryHeaderCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
@@ -335,19 +357,46 @@ private fun StaffSummaryHeaderCard(
                 }
             }
 
-            if (profiles.size > 1) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    "Linked to ${profiles.size} staff records",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                )
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onPrevMonth,
+                    modifier = Modifier.testTag("staff_prev_month_button")
+                ) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Month")
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        monthDisplay,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    if (!isCurrentMonth) {
+                        TextButton(
+                            onClick = onCurrentMonth,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 32.dp)
+                        ) {
+                            Text("Current Month", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onNextMonth,
+                    modifier = Modifier.testTag("staff_next_month_button")
+                ) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Next Month")
+                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-            Spacer(modifier = Modifier.height(12.dp))
-
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceAround
@@ -428,13 +477,7 @@ private fun StaffUnlinkedEmptyCard(
 
 @Composable
 private fun StaffAttendanceHistoryCard(record: AttendanceRecord) {
-    val (badgeBg, badgeFg) = when (record.status) {
-        "Present" -> Color(0xFFE8F5E9) to Color(0xFF2E7D32)
-        "Late" -> Color(0xFFFFF3E0) to Color(0xFFE65100)
-        "Half-Day" -> Color(0xFFE3F2FD) to Color(0xFF1565C0)
-        "Absent" -> Color(0xFFFFEBEE) to Color(0xFFC62828)
-        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val (badgeBg, badgeFg) = statusColors(record.status)
 
     Card(
         modifier = Modifier.fillMaxWidth(),

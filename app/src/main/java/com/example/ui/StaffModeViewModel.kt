@@ -30,6 +30,9 @@ data class StaffAttendanceStats(
 @OptIn(ExperimentalCoroutinesApi::class)
 class StaffModeViewModel(private val repository: StaffRepository) : ViewModel() {
 
+    private val _selectedMonth = MutableStateFlow(StaffViewModel.getCurrentMonthString())
+    val selectedMonth: StateFlow<String> = _selectedMonth.asStateFlow()
+
     private val _retryTrigger = MutableStateFlow(0)
 
     private val _uiMessage = MutableStateFlow<String?>(null)
@@ -91,11 +94,18 @@ class StaffModeViewModel(private val repository: StaffRepository) : ViewModel() 
         .map { state -> (state as? SyncUiState.Success)?.items ?: emptyList() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val myAttendance: StateFlow<List<AttendanceRecord>> = myAttendanceState
+    val allMyAttendance: StateFlow<List<AttendanceRecord>> = myAttendanceState
         .map { state -> (state as? SyncUiState.Success)?.items ?: emptyList() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
-    val stats: StateFlow<StaffAttendanceStats> = myAttendance
+    val monthAttendance: StateFlow<List<AttendanceRecord>> = combine(
+        allMyAttendance,
+        _selectedMonth
+    ) { records, month ->
+        records.filter { it.date.startsWith(month) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val stats: StateFlow<StaffAttendanceStats> = monthAttendance
         .map { records ->
             StaffAttendanceStats(
                 total = records.size,
@@ -118,6 +128,14 @@ class StaffModeViewModel(private val repository: StaffRepository) : ViewModel() 
             else -> SyncStatusSummary(OverallSyncStatus.SYNCED)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), SyncStatusSummary(OverallSyncStatus.LOADING))
+
+    fun shiftMonthBy(months: Int) {
+        _selectedMonth.value = StaffViewModel.shiftMonth(_selectedMonth.value, months)
+    }
+
+    fun jumpToCurrentMonth() {
+        _selectedMonth.value = StaffViewModel.getCurrentMonthString()
+    }
 
     fun retrySync() {
         _retryTrigger.value += 1

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -54,12 +55,17 @@ fun MainFeatureScreen(
     val credentialManager = remember { CredentialManager.create(context) }
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Attendance, 1: Staff, 2: Reports, 3: Manager
+    var calendarStaff by remember { mutableStateOf<StaffMember?>(null) }
 
     val staffList by viewModel.staffListState.collectAsStateWithLifecycle()
-    val attendanceList by viewModel.attendanceListState.collectAsStateWithLifecycle()
-    val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val monthAttendanceList by viewModel.monthAttendanceListState.collectAsStateWithLifecycle()
+    val selectedMonth by viewModel.selectedMonth.collectAsStateWithLifecycle()
     val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+
+    val activeCalendarStaff = calendarStaff?.let { selected ->
+        staffList.find { it.id == selected.id } ?: selected
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -76,93 +82,124 @@ fun MainFeatureScreen(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "TANVI CONSTRUCTION",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(4.dp)
-                            ) {
+            if (activeCalendarStaff == null) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    "MANAGER",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    "TANVI CONSTRUCTION",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(4.dp)
+                                ) {
+                                    Text(
+                                        "MANAGER",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
+                            Text(
+                                userEmail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            userEmail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = { viewModel.retrySync() },
-                        modifier = Modifier.testTag("sync_refresh_button")
-                    ) {
-                        Icon(Icons.Default.Sync, contentDescription = "Refresh Cloud Sync")
-                    }
-                    IconButton(
-                        onClick = { signOut(credentialManager, scope) },
-                        modifier = Modifier.testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign Out")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-            )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.retrySync() },
+                            modifier = Modifier.testTag("sync_refresh_button")
+                        ) {
+                            Icon(Icons.Default.Sync, contentDescription = "Refresh Cloud Sync")
+                        }
+                        IconButton(
+                            onClick = { signOut(credentialManager, scope) },
+                            modifier = Modifier.testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sign Out")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                )
+            }
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.CheckCircle, contentDescription = "Attendance") },
-                    label = { Text("Attendance") },
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 }
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Group, contentDescription = "Staff") },
-                    label = { Text("Staff") },
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 }
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Reports") },
-                    label = { Text("Reports") },
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 }
-                )
-                NavigationBarItem(
-                    icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = "Manager") },
-                    label = { Text("Manager") },
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 }
-                )
+            if (activeCalendarStaff == null) {
+                NavigationBar {
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.CheckCircle, contentDescription = "Attendance") },
+                        label = { Text("Attendance") },
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Group, contentDescription = "Staff") },
+                        label = { Text("Staff") },
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.Assessment, contentDescription = "Reports") },
+                        label = { Text("Reports") },
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = "Manager") },
+                        label = { Text("Manager") },
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 }
+                    )
+                }
             }
         }
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-            SyncStatusBanner(syncStatus = syncStatus, onRetry = { viewModel.retrySync() })
-            Box(modifier = Modifier.weight(1f)) {
-                when (selectedTab) {
-                    0 -> AttendanceTab(staffList, attendanceList, selectedDate, viewModel)
-                    1 -> StaffDirectoryTab(staffList, viewModel)
-                    2 -> ReportsTab(staffList, attendanceList, selectedDate, syncStatus, onRetry = { viewModel.retrySync() })
-                    3 -> ManagerProfileTab(currentUserId, userEmail, onSwitchToStaffMode = onSwitchToStaffMode)
+            if (activeCalendarStaff != null) {
+                ManagerStaffCalendarScreen(
+                    staff = activeCalendarStaff,
+                    monthAttendance = monthAttendanceList,
+                    selectedMonth = selectedMonth,
+                    viewModel = viewModel,
+                    onBack = { calendarStaff = null }
+                )
+            } else {
+                SyncStatusBanner(syncStatus = syncStatus, onRetry = { viewModel.retrySync() })
+                Box(modifier = Modifier.weight(1f)) {
+                    when (selectedTab) {
+                        0 -> MonthlyAttendanceTab(
+                            staffList = staffList,
+                            monthAttendance = monthAttendanceList,
+                            selectedMonth = selectedMonth,
+                            viewModel = viewModel,
+                            onOpenStaffCalendar = { calendarStaff = it }
+                        )
+                        1 -> StaffDirectoryTab(
+                            staffList = staffList,
+                            viewModel = viewModel,
+                            onOpenStaffCalendar = { calendarStaff = it }
+                        )
+                        2 -> ReportsTab(
+                            staffList = staffList,
+                            monthAttendance = monthAttendanceList,
+                            selectedMonth = selectedMonth,
+                            syncStatus = syncStatus,
+                            onRetry = { viewModel.retrySync() },
+                            onOpenStaffCalendar = { calendarStaff = it }
+                        )
+                        3 -> ManagerProfileTab(currentUserId, userEmail, onSwitchToStaffMode = onSwitchToStaffMode)
+                    }
                 }
             }
         }
@@ -241,156 +278,6 @@ fun SyncStatusBanner(syncStatus: SyncStatusSummary, onRetry: () -> Unit) {
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
-fun AttendanceTab(
-    staffList: List<StaffMember>,
-    attendanceList: List<AttendanceRecord>,
-    selectedDate: String,
-    viewModel: StaffViewModel
-) {
-    var showDatePickerDialog by remember { mutableStateOf(false) }
-    var editingStaffForAttendance by remember { mutableStateOf<StaffMember?>(null) }
-
-    val attendanceMap = remember(attendanceList) { attendanceList.associateBy { it.staffId } }
-
-    val presentCount = attendanceList.count { it.status == "Present" }
-    val absentCount = attendanceList.count { it.status == "Absent" }
-    val lateCount = attendanceList.count { it.status == "Late" }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Date", style = MaterialTheme.typography.labelMedium)
-                        Text(selectedDate, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { viewModel.shiftDateByDays(-1) }) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Day")
-                        }
-                        IconButton(onClick = { showDatePickerDialog = true }) {
-                            Icon(Icons.Default.CalendarToday, contentDescription = "Pick Date")
-                        }
-                        IconButton(onClick = { viewModel.shiftDateByDays(1) }) {
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Next Day")
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    StatBadge("Total", staffList.size.toString(), MaterialTheme.colorScheme.primary)
-                    StatBadge("Present", presentCount.toString(), Color(0xFF2E7D32))
-                    StatBadge("Late", lateCount.toString(), Color(0xFFEF6C00))
-                    StatBadge("Absent", absentCount.toString(), Color(0xFFC62828))
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Daily Attendance Sheet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (staffList.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.PersonOff, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.outline)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("No staff members added yet.", color = MaterialTheme.colorScheme.outline)
-                    Text("Go to 'Staff' tab to add your staff.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(staffList, key = { it.id }) { staff ->
-                    val record = attendanceMap[staff.id]
-                    val status = record?.status
-                    val checkIn = record?.checkInTime ?: "09:00 AM"
-                    val checkOut = record?.checkOutTime ?: "05:00 PM"
-
-                    StaffAttendanceCard(
-                        staff = staff,
-                        status = status,
-                        checkIn = checkIn,
-                        checkOut = checkOut,
-                        onStatusChanged = { newStatus ->
-                            viewModel.markAttendance(
-                                staffId = staff.id,
-                                staffName = staff.name,
-                                staffEmail = staff.email,
-                                status = newStatus,
-                                checkIn = checkIn,
-                                checkOut = checkOut,
-                                notes = record?.notes ?: ""
-                            )
-                        },
-                        onEditClicked = {
-                            editingStaffForAttendance = staff
-                        }
-                    )
-                }
-            }
-        }
-    }
-
-    if (showDatePickerDialog) {
-        DatePickerModal(
-            currentDate = selectedDate,
-            onDismiss = { showDatePickerDialog = false },
-            onDateSelected = { dateStr ->
-                if (viewModel.setSelectedDate(dateStr)) {
-                    showDatePickerDialog = false
-                }
-            }
-        )
-    }
-
-    editingStaffForAttendance?.let { staff ->
-        val record = attendanceMap[staff.id]
-        EditAttendanceDialog(
-            staff = staff,
-            existingRecord = record,
-            onDismiss = { editingStaffForAttendance = null },
-            onSave = { status, checkIn, checkOut, notes ->
-                viewModel.markAttendance(
-                    staffId = staff.id,
-                    staffName = staff.name,
-                    staffEmail = staff.email,
-                    status = status,
-                    checkIn = checkIn,
-                    checkOut = checkOut,
-                    notes = notes
-                )
-                editingStaffForAttendance = null
-            }
-        )
-    }
-}
-
-@Composable
 fun StatBadge(label: String, value: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
@@ -398,82 +285,12 @@ fun StatBadge(label: String, value: String, color: Color) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StaffAttendanceCard(
-    staff: StaffMember,
-    status: String?,
-    checkIn: String,
-    checkOut: String,
-    onStatusChanged: (String) -> Unit,
-    onEditClicked: () -> Unit
+fun StaffDirectoryTab(
+    staffList: List<StaffMember>,
+    viewModel: StaffViewModel,
+    onOpenStaffCalendar: (StaffMember) -> Unit = {}
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(staff.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "${staff.role}${if (staff.department.isNotBlank()) " • ${staff.department}" else ""}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (status == null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            "Not marked",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-                IconButton(onClick = onEditClicked) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit Attendance", tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf("Present", "Late", "Half-Day", "Absent").forEach { s ->
-                    FilterChip(
-                        selected = status == s,
-                        onClick = { onStatusChanged(s) },
-                        label = { Text(s, fontSize = 12.sp, maxLines = 1) }
-                    )
-                }
-            }
-            if (status != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("In: $checkIn", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Out: $checkOut", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editingStaff by remember { mutableStateOf<StaffMember?>(null) }
     var deletingStaff by remember { mutableStateOf<StaffMember?>(null) }
@@ -513,6 +330,7 @@ fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
                     items(staffList, key = { it.id }) { staff ->
                         StaffMemberCard(
                             staff = staff,
+                            onViewCalendar = { onOpenStaffCalendar(staff) },
                             onEdit = { editingStaff = staff },
                             onDelete = { deletingStaff = staff }
                         )
@@ -572,9 +390,16 @@ fun StaffDirectoryTab(staffList: List<StaffMember>, viewModel: StaffViewModel) {
 }
 
 @Composable
-fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun StaffMemberCard(
+    staff: StaffMember,
+    onViewCalendar: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onViewCalendar() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -599,6 +424,12 @@ fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit
                 }
             }
             Row {
+                IconButton(
+                    onClick = onViewCalendar,
+                    modifier = Modifier.testTag("staff_calendar_button_${staff.id}")
+                ) {
+                    Icon(Icons.Default.CalendarMonth, contentDescription = "View Monthly Calendar", tint = MaterialTheme.colorScheme.primary)
+                }
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -613,57 +444,105 @@ fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit
 @Composable
 fun ReportsTab(
     staffList: List<StaffMember>,
-    attendanceList: List<AttendanceRecord>,
-    selectedDate: String,
+    monthAttendance: List<AttendanceRecord>,
+    selectedMonth: String,
     syncStatus: SyncStatusSummary,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onOpenStaffCalendar: (StaffMember) -> Unit = {}
 ) {
-    Column(
+    val monthDisplay = remember(selectedMonth) { StaffViewModel.formatMonthDisplay(selectedMonth) }
+    val grouped = remember(monthAttendance) { monthAttendance.groupBy { it.staffId } }
+
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Attendance Summary Reports", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(16.dp))
+        item {
+            Text("Monthly Summary Reports", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Summary for $selectedDate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Total Registered Staff: ${staffList.size}")
-                Text("Marked Entries: ${attendanceList.size}")
-                Text("Not Marked: ${(staffList.size - attendanceList.size).coerceAtLeast(0)}")
-                Spacer(modifier = Modifier.height(6.dp))
-                Text("Present: ${attendanceList.count { it.status == "Present" }}", color = Color(0xFF2E7D32))
-                Text("Late: ${attendanceList.count { it.status == "Late" }}", color = Color(0xFFEF6C00))
-                Text("Half-Day: ${attendanceList.count { it.status == "Half-Day" }}")
-                Text("Absent: ${attendanceList.count { it.status == "Absent" }}", color = Color(0xFFC62828))
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Totals for $monthDisplay", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Registered Staff: ${staffList.size}")
+                    Text("Total Marked Entries: ${monthAttendance.size}")
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Present: ${monthAttendance.count { it.status == "Present" }}", color = Color(0xFF2E7D32))
+                    Text("Late: ${monthAttendance.count { it.status == "Late" }}", color = Color(0xFFEF6C00))
+                    Text("Half-Day: ${monthAttendance.count { it.status == "Half-Day" }}", color = Color(0xFF1565C0))
+                    Text("Absent: ${monthAttendance.count { it.status == "Absent" }}", color = Color(0xFFC62828))
+                }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Cloud Sync Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                val statusDetail = when (syncStatus.status) {
-                    OverallSyncStatus.LOADING -> "Connecting to Firebase Firestore..."
-                    OverallSyncStatus.SYNCED -> "Connected and synced with Firebase Firestore in real time."
-                    OverallSyncStatus.SYNCING -> "Uploading local changes to Firebase Firestore..."
-                    OverallSyncStatus.OFFLINE_CACHE -> "Currently offline. Changes are saved on this device and will upload automatically once back online."
-                    OverallSyncStatus.ERROR -> "Sync error: ${syncStatus.errorMessage ?: "Unknown error"}"
+
+        if (staffList.isNotEmpty()) {
+            item {
+                Text("Per-Staff Breakdown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(staffList, key = { it.id }) { staff ->
+                val records = grouped[staff.id].orEmpty()
+                val p = records.count { it.status == "Present" }
+                val l = records.count { it.status == "Late" }
+                val h = records.count { it.status == "Half-Day" }
+                val a = records.count { it.status == "Absent" }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenStaffCalendar(staff) }
+                        .testTag("report_staff_calendar_${staff.id}"),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(staff.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(staff.role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(
+                            text = "${p}P • ${l}L • ${h}H • ${a}A",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
-                Text(statusDetail, color = if (syncStatus.status == OverallSyncStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(onClick = onRetry) {
-                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sync Now")
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Cloud Sync Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val statusDetail = when (syncStatus.status) {
+                        OverallSyncStatus.LOADING -> "Connecting to Firebase Firestore..."
+                        OverallSyncStatus.SYNCED -> "Connected and synced with Firebase Firestore in real time."
+                        OverallSyncStatus.SYNCING -> "Uploading local changes to Firebase Firestore..."
+                        OverallSyncStatus.OFFLINE_CACHE -> "Currently offline. Changes are saved on this device and will upload automatically once back online."
+                        OverallSyncStatus.ERROR -> "Sync error: ${syncStatus.errorMessage ?: "Unknown error"}"
+                    }
+                    Text(statusDetail, color = if (syncStatus.status == OverallSyncStatus.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = onRetry) {
+                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Sync Now")
+                    }
                 }
             }
         }
@@ -819,6 +698,7 @@ fun StaffFormDialog(
 @Composable
 fun EditAttendanceDialog(
     staff: StaffMember,
+    dateStr: String,
     existingRecord: AttendanceRecord?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit
@@ -830,9 +710,21 @@ fun EditAttendanceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Attendance: ${staff.name}") },
+        title = {
+            Column {
+                Text(staff.name)
+                Text(
+                    "Date: $dateStr",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text("Status:", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -855,48 +747,6 @@ fun EditAttendanceDialog(
         confirmButton = {
             Button(onClick = { onSave(status, checkIn.trim(), checkOut.trim(), notes.trim()) }) {
                 Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
-}
-
-@Composable
-fun DatePickerModal(currentDate: String, onDismiss: () -> Unit, onDateSelected: (String) -> Unit) {
-    var dateInput by remember { mutableStateOf(currentDate) }
-    val isValid = StaffRepository.isValidDateFormat(dateInput)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Select Date (YYYY-MM-DD)") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = dateInput,
-                    onValueChange = { dateInput = it },
-                    label = { Text("Date") },
-                    isError = !isValid,
-                    supportingText = if (!isValid) {
-                        { Text("Use format YYYY-MM-DD (e.g. ${StaffViewModel.getCurrentDateString()})") }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(onClick = { dateInput = StaffViewModel.getCurrentDateString() }) {
-                    Text("Jump to Today")
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { if (isValid) onDateSelected(dateInput.trim()) },
-                enabled = isValid
-            ) {
-                Text("Select")
             }
         },
         dismissButton = {

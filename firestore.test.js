@@ -134,9 +134,12 @@ test("Manager attendance create and repeated updates with staffEmail succeed", a
     })
   );
 
-  // Manager list query still works even on docs with staffEmail
+  // Manager list queries work for both single-date and full-month userId queries
   await assertSucceeds(
     managerDb.collection("attendance").where("userId", "==", MANAGER_UID).where("date", "==", "2026-12-22").get()
+  );
+  await assertSucceeds(
+    managerDb.collection("attendance").where("userId", "==", MANAGER_UID).get()
   );
 });
 
