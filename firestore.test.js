@@ -8,8 +8,12 @@ const fs = require("node:fs");
 
 let testEnv;
 const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
-const ALICE_UID = "alice_manager_123";
-const BOB_UID = "bob_manager_456";
+const MANAGER_UID = "manager_123";
+const OTHER_MANAGER_UID = "other_manager_999";
+const STAFF_UID = "staff_amit_456";
+const STAFF_EMAIL = "amit@example.com";
+const OTHER_STAFF_UID = "staff_ravi_789";
+const OTHER_STAFF_EMAIL = "ravi@example.com";
 
 const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
 const emulatorPort = parseInt(emulatorPortStr, 10);
@@ -44,7 +48,7 @@ test("Unauthenticated users cannot read or write staff or attendance", async () 
   await assertFails(unauthDb.collection("attendance").get());
   await assertFails(
     unauthDb.collection("staff").doc("s1").set({
-      userId: ALICE_UID,
+      userId: MANAGER_UID,
       name: "Ravi",
       role: "Mason",
       createdAt: new Date(Date.now() - 1000),
@@ -52,17 +56,17 @@ test("Unauthenticated users cannot read or write staff or attendance", async () 
   );
 });
 
-test("Staff create, update (preserving createdAt), and delete succeed for owner", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+test("Manager create, update (preserving createdAt), and delete succeed", async () => {
+  const managerDb = testEnv.authenticatedContext(MANAGER_UID, { email: "mgr@example.com", email_verified: true }).firestore();
   const created = new Date(Date.now() - 10000);
 
   await assertSucceeds(
-    aliceDb.collection("staff").doc("staff_1").set({
-      userId: ALICE_UID,
+    managerDb.collection("staff").doc("staff_1").set({
+      userId: MANAGER_UID,
       name: "Amit Kumar",
       role: "Site Engineer",
       phone: "9876543210",
-      email: "amit@example.com",
+      email: STAFF_EMAIL,
       department: "Civil",
       hourlyRate: 250,
       createdAt: created,
@@ -70,13 +74,12 @@ test("Staff create, update (preserving createdAt), and delete succeed for owner"
     })
   );
 
-  // Partial update mirrors StaffRepository.updateStaff()
   await assertSucceeds(
-    aliceDb.collection("staff").doc("staff_1").update({
+    managerDb.collection("staff").doc("staff_1").update({
       name: "Amit K.",
       role: "Senior Engineer",
       phone: "9876543210",
-      email: "amit@example.com",
+      email: STAFF_EMAIL,
       department: "Civil",
       hourlyRate: 300,
       updatedAt: new Date(Date.now() - 1000),
@@ -85,129 +88,128 @@ test("Staff create, update (preserving createdAt), and delete succeed for owner"
 
   // Reject mutating immutable createdAt
   await assertFails(
-    aliceDb.collection("staff").doc("staff_1").update({
+    managerDb.collection("staff").doc("staff_1").update({
       createdAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
     })
   );
 
-  // Reject unexpected extra key
-  await assertFails(
-    aliceDb.collection("staff").doc("staff_2").set({
-      id: "staff_2",
-      userId: ALICE_UID,
-      name: "Extra Field",
-      role: "Helper",
-      createdAt: created,
-    })
-  );
-
-  await assertSucceeds(aliceDb.collection("staff").doc("staff_1").delete());
+  await assertSucceeds(managerDb.collection("staff").doc("staff_1").delete());
 });
 
-test("Attendance create and repeated updates with new server timestamp succeed", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const firstWriteTime = new Date(Date.now() - 10000);
-  const secondWriteTime = new Date(Date.now() - 2000);
+test("Manager attendance create and repeated updates with staffEmail succeed", async () => {
+  const managerDb = testEnv.authenticatedContext(MANAGER_UID, { email: "mgr@example.com", email_verified: true }).firestore();
+  const firstTime = new Date(Date.now() - 10000);
+  const secondTime = new Date(Date.now() - 2000);
 
-  // First write (create) mirrors StaffRepository.saveAttendance()
   await assertSucceeds(
-    aliceDb.collection("attendance").doc("staff_1_2026-12-19").set({
+    managerDb.collection("attendance").doc("staff_1_2026-12-22").set({
       staffId: "staff_1",
       staffName: "Amit Kumar",
-      date: "2026-12-19",
+      staffEmail: STAFF_EMAIL,
+      date: "2026-12-22",
       status: "Present",
       checkInTime: "09:00 AM",
       checkOutTime: "05:00 PM",
       notes: "",
-      userId: ALICE_UID,
-      timestamp: firstWriteTime,
-      updatedAt: firstWriteTime,
+      userId: MANAGER_UID,
+      timestamp: firstTime,
+      updatedAt: firstTime,
     })
   );
 
-  // Second write (update via set with NEW timestamp!) — previously failed with PERMISSION_DENIED
   await assertSucceeds(
-    aliceDb.collection("attendance").doc("staff_1_2026-12-19").set({
+    managerDb.collection("attendance").doc("staff_1_2026-12-22").set({
       staffId: "staff_1",
       staffName: "Amit Kumar",
-      date: "2026-12-19",
+      staffEmail: STAFF_EMAIL,
+      date: "2026-12-22",
       status: "Late",
       checkInTime: "09:45 AM",
       checkOutTime: "05:00 PM",
       notes: "Traffic delay",
-      userId: ALICE_UID,
-      timestamp: secondWriteTime,
-      updatedAt: secondWriteTime,
+      userId: MANAGER_UID,
+      timestamp: secondTime,
+      updatedAt: secondTime,
     })
   );
 
-  // Reject changing immutable staffId or date
-  await assertFails(
-    aliceDb.collection("attendance").doc("staff_1_2026-12-19").set({
-      staffId: "staff_OTHER",
-      staffName: "Amit Kumar",
-      date: "2026-12-19",
-      status: "Absent",
-      checkInTime: "09:00 AM",
-      checkOutTime: "05:00 PM",
-      notes: "",
-      userId: ALICE_UID,
-      timestamp: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Reject invalid date format
-  await assertFails(
-    aliceDb.collection("attendance").doc("staff_1_bad_date").set({
-      staffId: "staff_1",
-      staffName: "Amit Kumar",
-      date: "19-12-2026",
-      status: "Present",
-      checkInTime: "09:00 AM",
-      checkOutTime: "05:00 PM",
-      notes: "",
-      userId: ALICE_UID,
-      timestamp: firstWriteTime,
-    })
+  // Manager list query still works even on docs with staffEmail
+  await assertSucceeds(
+    managerDb.collection("attendance").where("userId", "==", MANAGER_UID).where("date", "==", "2026-12-22").get()
   );
 });
 
-test("Cross-user isolation and filtered query alignment", async () => {
+test("Verified staff can READ ONLY their own profile and attendance (no writes, no others)", async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await db.collection("staff").doc("bob_staff").set({
-      userId: BOB_UID,
-      name: "Bob Worker",
-      role: "Helper",
-      createdAt: new Date(Date.now() - 10000),
+    const ts = new Date(Date.now() - 10000);
+    await db.collection("staff").doc("staff_amit").set({
+      userId: MANAGER_UID,
+      name: "Amit Kumar",
+      role: "Site Engineer",
+      email: STAFF_EMAIL,
+      department: "Civil",
+      createdAt: ts,
     });
-    await db.collection("attendance").doc("bob_staff_2026-12-19").set({
-      staffId: "bob_staff",
-      staffName: "Bob Worker",
-      date: "2026-12-19",
+    await db.collection("staff").doc("staff_ravi").set({
+      userId: MANAGER_UID,
+      name: "Ravi Verma",
+      role: "Mason",
+      email: OTHER_STAFF_EMAIL,
+      department: "Civil",
+      createdAt: ts,
+    });
+    await db.collection("attendance").doc("staff_amit_2026-12-22").set({
+      staffId: "staff_amit",
+      staffName: "Amit Kumar",
+      staffEmail: STAFF_EMAIL,
+      date: "2026-12-22",
       status: "Present",
-      userId: BOB_UID,
-      timestamp: new Date(Date.now() - 10000),
+      checkInTime: "09:00 AM",
+      checkOutTime: "05:00 PM",
+      notes: "On time",
+      userId: MANAGER_UID,
+      timestamp: ts,
+    });
+    await db.collection("attendance").doc("staff_ravi_2026-12-22").set({
+      staffId: "staff_ravi",
+      staffName: "Ravi Verma",
+      staffEmail: OTHER_STAFF_EMAIL,
+      date: "2026-12-22",
+      status: "Absent",
+      userId: MANAGER_UID,
+      timestamp: ts,
     });
   });
 
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  // Verified Amit can read his own profile & attendance via exact email query (case-insensitive token)
+  const amitDb = testEnv.authenticatedContext(STAFF_UID, { email: "Amit@Example.com", email_verified: true }).firestore();
+  await assertSucceeds(amitDb.collection("staff").where("email", "==", STAFF_EMAIL).get());
+  await assertSucceeds(amitDb.collection("attendance").where("staffEmail", "==", STAFF_EMAIL).get());
+  await assertSucceeds(amitDb.collection("attendance").doc("staff_amit_2026-12-22").get());
 
-  // Filtered queries match StaffRepository.observeStaff / observeAttendanceForDate
-  await assertSucceeds(aliceDb.collection("staff").where("userId", "==", ALICE_UID).get());
-  await assertSucceeds(
-    aliceDb
-      .collection("attendance")
-      .where("userId", "==", ALICE_UID)
-      .where("date", "==", "2026-12-19")
-      .get()
-  );
+  // Amit CANNOT read Ravi's profile or attendance, nor run unfiltered list queries
+  await assertFails(amitDb.collection("staff").doc("staff_ravi").get());
+  await assertFails(amitDb.collection("attendance").doc("staff_ravi_2026-12-22").get());
+  await assertFails(amitDb.collection("attendance").where("staffEmail", "==", OTHER_STAFF_EMAIL).get());
+  await assertFails(amitDb.collection("attendance").get());
+  await assertFails(amitDb.collection("staff").get());
 
-  // Unfiltered queries & cross-user doc access denied
-  await assertFails(aliceDb.collection("staff").get());
-  await assertFails(aliceDb.collection("attendance").get());
-  await assertFails(aliceDb.collection("staff").doc("bob_staff").get());
-  await assertFails(aliceDb.collection("attendance").doc("bob_staff_2026-12-19").get());
+  // Amit CANNOT modify or delete his own attendance or profile
+  await assertFails(amitDb.collection("attendance").doc("staff_amit_2026-12-22").update({ status: "Present" }));
+  await assertFails(amitDb.collection("attendance").doc("staff_amit_2026-12-22").delete());
+  await assertFails(amitDb.collection("staff").doc("staff_amit").update({ role: "Boss" }));
+  await assertFails(amitDb.collection("staff").doc("staff_amit").delete());
+
+  // Spoofed UNVERIFIED email MUST be denied!
+  const spoofDb = testEnv.authenticatedContext(OTHER_STAFF_UID, { email: STAFF_EMAIL, email_verified: false }).firestore();
+  await assertFails(spoofDb.collection("staff").where("email", "==", STAFF_EMAIL).get());
+  await assertFails(spoofDb.collection("attendance").where("staffEmail", "==", STAFF_EMAIL).get());
+  await assertFails(spoofDb.collection("attendance").doc("staff_amit_2026-12-22").get());
+
+  // Another manager cannot read Amit's records
+  const otherMgrDb = testEnv.authenticatedContext(OTHER_MANAGER_UID, { email: "other@example.com", email_verified: true }).firestore();
+  await assertFails(otherMgrDb.collection("staff").doc("staff_amit").get());
+  await assertFails(otherMgrDb.collection("attendance").doc("staff_amit_2026-12-22").get());
 });

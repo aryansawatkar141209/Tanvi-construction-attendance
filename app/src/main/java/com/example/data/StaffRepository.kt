@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 enum class OperationType(val value: String) {
     CREATE("create"),
@@ -90,6 +91,87 @@ class StaffRepository(private val db: FirebaseFirestore) {
         return uid
     }
 
+    private fun requireVerifiedEmail(): String {
+        val user = auth.currentUser
+            ?: throw IllegalStateException("User must be signed in with Google.")
+        if (!user.isEmailVerified) {
+            throw IllegalStateException("Your Google email must be verified to view staff records.")
+        }
+        val email = user.email?.trim()?.lowercase(Locale.ROOT)
+        if (email.isNullOrBlank()) {
+            throw IllegalStateException("No email address found on this Google account.")
+        }
+        return email
+    }
+
+    fun currentUserEmail(): String? = auth.currentUser?.email?.trim()?.lowercase(Locale.ROOT)
+
+    fun observeMyStaffProfiles(): Flow<SyncedSnapshot<StaffMember>> = flow {
+        val uid = requireUserId()
+        val email = requireVerifiedEmail()
+        val path = "staff"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("email", email)
+                .snapshots(MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    val items = snapshot.toObjects(
+                        StaffMember::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.name.lowercase(Locale.ROOT) }
+                    SyncedSnapshot(
+                        items = items,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites()
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observeMyAttendance(): Flow<SyncedSnapshot<AttendanceRecord>> = flow {
+        val uid = requireUserId()
+        val email = requireVerifiedEmail()
+        val path = "attendance"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("staffEmail", email)
+                .snapshots(MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    val items = snapshot.toObjects(
+                        AttendanceRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.date }
+                    SyncedSnapshot(
+                        items = items,
+                        isFromCache = snapshot.metadata.isFromCache,
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites()
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
     fun observeStaff(): Flow<SyncedSnapshot<StaffMember>> = flow {
         val uid = requireUserId()
         val path = "staff"
@@ -129,7 +211,7 @@ class StaffRepository(private val db: FirebaseFirestore) {
             val name = staff.name.trim()
             val role = staff.role.trim()
             val phone = staff.phone.trim()
-            val email = staff.email.trim()
+            val email = staff.email.trim().lowercase(Locale.ROOT)
             val department = staff.department.trim()
             require(name.isNotEmpty() && name.length <= 100) { "Name must be 1–100 characters." }
             require(role.isNotEmpty() && role.length <= 50) { "Role must be 1–50 characters." }
@@ -177,7 +259,7 @@ class StaffRepository(private val db: FirebaseFirestore) {
             val trimmedName = name.trim()
             val trimmedRole = role.trim()
             val trimmedPhone = phone.trim()
-            val trimmedEmail = email.trim()
+            val trimmedEmail = email.trim().lowercase(Locale.ROOT)
             val trimmedDepartment = department.trim()
             require(trimmedName.isNotEmpty() && trimmedName.length <= 100) { "Name must be 1–100 characters." }
             require(trimmedRole.isNotEmpty() && trimmedRole.length <= 50) { "Role must be 1–50 characters." }
@@ -263,6 +345,7 @@ class StaffRepository(private val db: FirebaseFirestore) {
             val uid = requireUserId()
             val staffId = record.staffId.trim()
             val staffName = record.staffName.trim()
+            val staffEmail = record.staffEmail.trim().lowercase(Locale.ROOT)
             val date = record.date.trim()
             val status = record.status.trim()
             val checkIn = record.checkInTime.trim()
@@ -271,6 +354,7 @@ class StaffRepository(private val db: FirebaseFirestore) {
 
             require(staffId.isNotEmpty() && idRegex.matches(staffId)) { "Invalid staff ID." }
             require(staffName.isNotEmpty() && staffName.length <= 100) { "Invalid staff name." }
+            require(staffEmail.length <= 100) { "Staff email must be at most 100 characters." }
             require(dateRegex.matches(date)) { "Date must be in YYYY-MM-DD format." }
             require(status in validStatuses) { "Invalid attendance status." }
             require(checkIn.length <= 20) { "Check-in time must be at most 20 characters." }
@@ -289,6 +373,7 @@ class StaffRepository(private val db: FirebaseFirestore) {
             val payload = mapOf(
                 "staffId" to staffId,
                 "staffName" to staffName,
+                "staffEmail" to staffEmail,
                 "date" to date,
                 "status" to status,
                 "checkInTime" to checkIn,

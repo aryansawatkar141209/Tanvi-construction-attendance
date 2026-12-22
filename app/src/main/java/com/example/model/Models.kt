@@ -27,6 +27,7 @@ data class AttendanceRecord(
     @DocumentId val id: String = "",
     val staffId: String = "",
     val staffName: String = "",
+    val staffEmail: String = "",
     val date: String = "",
     val status: String = "Present",
     val checkInTime: String = "09:00 AM",
@@ -36,6 +37,11 @@ data class AttendanceRecord(
     @ServerTimestamp val timestamp: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+enum class AppRole {
+    MANAGER,
+    STAFF
+}
 
 data class SyncedSnapshot<T>(
     val items: List<T> = emptyList(),

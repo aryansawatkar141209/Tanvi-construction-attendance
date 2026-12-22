@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.*
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.model.AppRole
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
@@ -101,7 +102,11 @@ fun signOut(credentialManager: CredentialManager, scope: CoroutineScope, onSignO
 }
 
 @Composable
-fun AuthScreen(onAuthSuccess: () -> Unit) {
+fun AuthScreen(
+    selectedRole: AppRole = AppRole.MANAGER,
+    onRoleSelected: (AppRole) -> Unit = {},
+    onAuthSuccess: () -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -156,25 +161,63 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = if (selectedRole == AppRole.MANAGER) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
-                        text = "MANAGER LOGIN",
+                        text = if (selectedRole == AppRole.MANAGER) "MANAGER LOGIN" else "STAFF LOGIN",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (selectedRole == AppRole.MANAGER) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppRole.entries.forEach { role ->
+                        val isSelected = selectedRole == role
+                        val label = if (role == AppRole.MANAGER) "Manager" else "Staff"
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onRoleSelected(role) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(if (role == AppRole.MANAGER) "role_manager_chip" else "role_staff_chip")
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Cloud-synced staff attendance and workforce management across all your devices.",
+                    text = if (selectedRole == AppRole.MANAGER) {
+                        "Cloud-synced staff attendance and workforce management across all your devices."
+                    } else {
+                        "Sign in with your Google email linked by your manager to view your attendance history."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 if (errorMessage != null) {
                     Surface(

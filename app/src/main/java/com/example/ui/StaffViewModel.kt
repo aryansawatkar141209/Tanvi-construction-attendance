@@ -206,11 +206,20 @@ class StaffViewModel(private val repository: StaffRepository) : ViewModel() {
         }
     }
 
-    fun markAttendance(staffId: String, staffName: String, status: String, checkIn: String, checkOut: String, notes: String) {
+    fun markAttendance(
+        staffId: String,
+        staffName: String,
+        staffEmail: String = "",
+        status: String,
+        checkIn: String,
+        checkOut: String,
+        notes: String
+    ) {
         viewModelScope.launch {
             val record = AttendanceRecord(
                 staffId = staffId,
                 staffName = staffName,
+                staffEmail = staffEmail,
                 date = _selectedDate.value,
                 status = status,
                 checkInTime = checkIn,

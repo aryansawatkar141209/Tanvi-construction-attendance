@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
@@ -34,7 +36,10 @@ import com.google.firebase.auth.auth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainFeatureScreen(currentUserId: String) {
+fun MainFeatureScreen(
+    currentUserId: String,
+    onSwitchToStaffMode: () -> Unit = {}
+) {
     val context = LocalContext.current
     val appContext = remember(context) { context.applicationContext }
     val viewModel: StaffViewModel = viewModel(
@@ -157,7 +162,7 @@ fun MainFeatureScreen(currentUserId: String) {
                     0 -> AttendanceTab(staffList, attendanceList, selectedDate, viewModel)
                     1 -> StaffDirectoryTab(staffList, viewModel)
                     2 -> ReportsTab(staffList, attendanceList, selectedDate, syncStatus, onRetry = { viewModel.retrySync() })
-                    3 -> ManagerProfileTab(currentUserId, userEmail)
+                    3 -> ManagerProfileTab(currentUserId, userEmail, onSwitchToStaffMode = onSwitchToStaffMode)
                 }
             }
         }
@@ -332,7 +337,15 @@ fun AttendanceTab(
                         checkIn = checkIn,
                         checkOut = checkOut,
                         onStatusChanged = { newStatus ->
-                            viewModel.markAttendance(staff.id, staff.name, newStatus, checkIn, checkOut, record?.notes ?: "")
+                            viewModel.markAttendance(
+                                staffId = staff.id,
+                                staffName = staff.name,
+                                staffEmail = staff.email,
+                                status = newStatus,
+                                checkIn = checkIn,
+                                checkOut = checkOut,
+                                notes = record?.notes ?: ""
+                            )
                         },
                         onEditClicked = {
                             editingStaffForAttendance = staff
@@ -362,7 +375,15 @@ fun AttendanceTab(
             existingRecord = record,
             onDismiss = { editingStaffForAttendance = null },
             onSave = { status, checkIn, checkOut, notes ->
-                viewModel.markAttendance(staff.id, staff.name, status, checkIn, checkOut, notes)
+                viewModel.markAttendance(
+                    staffId = staff.id,
+                    staffName = staff.name,
+                    staffEmail = staff.email,
+                    status = status,
+                    checkIn = checkIn,
+                    checkOut = checkOut,
+                    notes = notes
+                )
                 editingStaffForAttendance = null
             }
         )
@@ -573,6 +594,9 @@ fun StaffMemberCard(staff: StaffMember, onEdit: () -> Unit, onDelete: () -> Unit
                 if (staff.phone.isNotBlank()) {
                     Text("Phone: ${staff.phone}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (staff.email.isNotBlank()) {
+                    Text("Staff Login: ${staff.email}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
             Row {
                 IconButton(onClick = onEdit) {
@@ -647,10 +671,15 @@ fun ReportsTab(
 }
 
 @Composable
-fun ManagerProfileTab(currentUserId: String, userEmail: String) {
+fun ManagerProfileTab(
+    currentUserId: String,
+    userEmail: String,
+    onSwitchToStaffMode: () -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Text("Manager Profile & Access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -687,10 +716,38 @@ fun ManagerProfileTab(currentUserId: String, userEmail: String) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
+                Text("Staff Mode (Read-Only)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "To let a staff member view their own attendance, add their exact Google email in the Staff tab. They can install this app, choose Staff, and sign in with Google.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onSwitchToStaffMode,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("switch_to_staff_mode_button")
+                ) {
+                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Preview Staff Mode")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Text("Giving Access to Other Devices", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "To allow other managers or devices to access and manage this staff attendance data, install this app on their device and sign in using this same Google manager account.",
+                    "To allow other managers or devices to manage attendance, sign in with this same Google manager account.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -720,12 +777,21 @@ fun StaffFormDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name *") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Role / Designation *") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = department, onValueChange = { department = it }, label = { Text("Department") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email Address") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Google Email (for Staff Mode)") },
+                    supportingText = { Text("Staff can sign in with this exact email to view their attendance.") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(value = hourlyRateStr, onValueChange = { hourlyRateStr = it }, label = { Text("Hourly Rate") }, modifier = Modifier.fillMaxWidth())
             }
         },

@@ -2,7 +2,7 @@
   "entities": {
     "Staff": {
       "title": "Staff",
-      "description": "Staff member profile",
+      "description": "Staff member profile managed by a manager; email (stored lowercase) enables read-only staff self-lookup.",
       "type": "object",
       "properties": {
         "name": { "type": "string" },
@@ -19,11 +19,12 @@
     },
     "AttendanceRecord": {
       "title": "AttendanceRecord",
-      "description": "Staff attendance entry",
+      "description": "Staff attendance entry written by the manager; optional staffEmail (lowercase) enables read-only staff viewing of their own records.",
       "type": "object",
       "properties": {
         "staffId": { "type": "string" },
         "staffName": { "type": "string" },
+        "staffEmail": { "type": "string" },
         "date": { "type": "string" },
         "status": { "type": "string", "enum": ["Present", "Absent", "Late", "Half-Day"] },
         "checkInTime": { "type": "string" },
